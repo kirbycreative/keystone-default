@@ -8,16 +8,16 @@ use App\Http\Controllers\TemplateViewerController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [SiteController::class, 'public'])->name('home');
+Route::get('/', [SiteController::class, 'public'])
+    ->middleware('has:site-owner')
+    ->name('home');
+
 Route::get('/robots.txt', [SiteController::class, 'robots'])->name('robots');
 Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('sitemap');
 Route::post('/forms/{section}', [FormSubmissionController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('forms.store');
-Route::get('/robots.txt', [SiteController::class, 'robots'])->name('robots');
-Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('sitemap');
-Route::get('/robots.txt', [SiteController::class, 'robots'])->name('robots');
-Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('sitemap');
+
 
 Route::get('/health', function () {
     DB::select('select 1');
@@ -42,19 +42,17 @@ Route::middleware(['auth', 'mfa', 'onboarded'])->prefix('admin')->name('admin.')
     Route::get('/site-preview', [SiteController::class, 'preview'])->name('site-preview');
 });
 
-Route::get('/{path}', [SiteController::class, 'public'])
-    ->where('path', '.*')
-    ->name('site.page');
+// Local development reset remains reachable before onboarding is complete.
+Route::middleware(['auth', 'mfa'])->prefix('admin')->name('admin.')->group(function (): void {
+    Route::get('/reset-site', [\App\Http\Controllers\LocalSiteResetController::class, 'show'])->name('local-reset.show');
+    Route::post('/reset-site', [\App\Http\Controllers\LocalSiteResetController::class, 'store'])->name('local-reset.store');
+});
 
 // Template Viewer Routes
 Route::middleware(['auth', 'mfa', 'onboarded'])->prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/templates', [TemplateViewerController::class, 'index'])->name('templates.index');
     Route::get('/templates/{path}', [TemplateViewerController::class, 'show'])->name('templates.show');
 });
-
-Route::get('/{path}', [SiteController::class, 'public'])
-    ->where('path', '.*')
-    ->name('site.page');
 
 Route::get('/{path}', [SiteController::class, 'public'])
     ->where('path', '.*')

@@ -3,6 +3,7 @@
 <x-layouts.kc-default title="Choose your password">
     <div class="account-login-page">
         <section class="account-login-card">
+            <x-keystone::brand-logo class="account-login-logo" />
             <p class="eyebrow">Keystone account</p>
             <h1>Choose your password.</h1>
             <p>Create the password you will use to manage this website.</p>
@@ -11,9 +12,7 @@
                 @csrf
                 <input type="hidden" name="token" value="{{ $token }}">
 
-                @if ($errors->any())
-                    <div class="form-error-box">{{ $errors->first() }}</div>
-                @endif
+                <x-keystone::flash />
 
                 <input-text name="email" type="email" label="Email" value="{{ old('email', $email) }}" autocomplete="email" validation="required|email"></input-text>
                 <input-text name="password" type="password" label="Password" autocomplete="new-password" required></input-text>

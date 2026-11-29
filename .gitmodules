@@ -1,3 +1,0 @@
-[submodule "resources/js/vendor/juice"]
-	path = resources/js/vendor/juice
-	url = https://github.com/js-juice/juice.git

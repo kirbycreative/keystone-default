@@ -1,0 +1,185 @@
+.margin\:top\:1rem {
+    margin-top: 1rem;
+}
+
+.w\:container {
+    width: container;
+}
+
+.margin\:top\:2rem {
+    margin-top: 2rem;
+}
+
+.flex\:grow {
+    flex: 1 0 auto;
+}
+
+.font-size\:0\.9rem {
+    font-size: 0.9rem;
+}
+
+.margin\:top\:0\.3rem {
+    margin-top: 0.3rem;
+}
+
+.table {
+    display: table;
+}
+
+.margin\:top\:0\.5rem {
+    margin-top: 0.5rem;
+}
+
+.font-size\:0\.8rem {
+    font-size: 0.8rem;
+}
+
+.margin\:0rem {
+    margin: 0rem;
+}
+
+.w\:100\% {
+    width: 100%;
+}
+
+.maxw\:xl {
+    max-width: 1024px;
+}
+
+.flex\:row {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+}
+
+.gap\:1rem {
+    gap: 1rem;
+}
+
+.gap\:0\.5rem {
+    gap: 0.5rem;
+}
+
+.margin\:left\:auto {
+    margin-left: auto;
+}
+
+.hidden {
+    display: none;
+}
+
+.font-size\:1rem\.2rem {
+    font-size: 1rem.2rem;
+}
+
+.margin\:bottom\:0rem {
+    margin-bottom: 0rem;
+}
+
+.margin\:top\:0rem\.5rem {
+    margin-top: 0rem.5rem;
+}
+
+.padding\:top\:1rem {
+    padding-top: 1rem;
+}
+
+.overflow\:auto {
+    overflow: auto;
+}
+
+.flex\:column {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+.gap\:0rem\.5rem {
+    gap: 0rem.5rem;
+}
+
+.block {
+    display: block;
+}
+
+.padding\:bottom\:1rem {
+    padding-bottom: 1rem;
+}
+
+.font-size\:0rem\.9rem {
+    font-size: 0rem.9rem;
+}
+
+.padding\:top\:2rem {
+    padding-top: 2rem;
+}
+
+.padding\:bottom\:2rem {
+    padding-bottom: 2rem;
+}
+
+.font-size\:0rem\.8rem {
+    font-size: 0rem.8rem;
+}
+
+.margin\:top\:0rem {
+    margin-top: 0rem;
+}
+
+.margin\:bottom\:0rem\.5rem {
+    margin-bottom: 0rem.5rem;
+}
+
+.text\:center {
+    text-align: center;
+}
+
+.margin\:x\:auto {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.justify\:center {
+    justify-content: center;
+}
+
+.margin\:bottom\:1rem {
+    margin-bottom: 1rem;
+}
+
+.gap\:2rem {
+    gap: 2rem;
+}
+
+.text\:upper {
+    text-transform: uppercase;
+}
+
+.z\:10 {
+    z-index: 10;
+}
+
+.text\:right {
+    text-align: right;
+}
+
+.margin\:bottom\:0\.5rem {
+    margin-bottom: 0.5rem;
+}
+
+.font-size\:0o8 {
+    font-size: 0o8;
+}
+
+.margin\:top\:0o5 {
+    margin-top: 0o5;
+}
+
+.text\:red {
+    color: #bb1414;
+}
+
+.font-size\:0o9 {
+    font-size: 0o9;
+}

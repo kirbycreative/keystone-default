@@ -1,0 +1,12 @@
+.git
+.agents
+.codex
+.env
+node_modules
+tests
+.phpunit.result.cache
+bootstrap/cache/*.php
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*

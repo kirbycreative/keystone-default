@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\FormSubmission;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Keystone\Admin\Http\Middleware\EnsureGateMissing;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
@@ -17,6 +19,7 @@ class ExampleTest extends TestCase
      */
     public function test_the_root_renders_the_public_site_without_exposing_the_admin_application(): void
     {
+        User::factory()->create(['role' => User::ROLE_OWNER]);
         $this->configureApi();
         Http::fake(['*/site-schema/published' => Http::response($this->version('Published homepage'))]);
         $response = $this->get('/');
@@ -40,6 +43,22 @@ class ExampleTest extends TestCase
         ]);
 
         $this->get('/')->assertRedirect(route('login'));
+        Http::assertNothingSent();
+    }
+
+    public function test_missing_site_owner_gate_only_allows_sites_without_an_owner(): void
+    {
+        $middleware = app(EnsureGateMissing::class);
+        $request = Request::create('/owner-check', 'GET');
+
+        $allowed = $middleware->handle($request, fn () => response('owner missing'), 'site-owner');
+        $this->assertSame(200, $allowed->getStatusCode());
+        $this->assertSame('owner missing', $allowed->getContent());
+
+        User::factory()->create(['role' => User::ROLE_OWNER]);
+
+        $redirect = $middleware->handle($request, fn () => response('owner missing'), 'site-owner');
+        $this->assertTrue($redirect->isRedirect(route('home')));
     }
 
     public function test_an_authenticated_owner_of_an_unpublished_site_is_sent_to_the_admin_dashboard(): void
@@ -76,6 +95,7 @@ class ExampleTest extends TestCase
 
     public function test_public_pages_metadata_discovery_and_domain_redirects_use_the_published_document(): void
     {
+        User::factory()->create(['role' => User::ROLE_OWNER]);
         $this->configureApi();
         Http::fake(['*/site-schema/published' => Http::response($this->version('Published homepage'))]);
 

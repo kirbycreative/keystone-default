@@ -1,0 +1,48 @@
+<html><body><script type="module">try { const result=await (async()=>{
+ document.body.innerHTML='';
+ window.errors=[];addEventListener('error',e=>errors.push(e.error?.stack || e.message));addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
+ const {default: Notifications}=await import('/vendor/keystone/admin/resources/js/juice/ui/components/notifications/notifications.mjs');
+ const wait=ms=>new Promise(r=>setTimeout(r,ms));
+ const assertions=[];const check=(v,label)=>{if(!v)throw Error(label);assertions.push(label);};
+ const service=new Notifications(); window.service=service;
+ const notice=service.notify({title:'Example <b>title</b>',content:'Testing notification',duration:0,status:'processing',progress:.4});
+ await wait(150);
+ check(notice.ref('title').textContent==='Example <b>title</b>','safe text rendering');
+ check(notice.ref('progress').ref('bar').getAttribute('aria-valuenow')==='40','job progress');
+ check(notice.ref('ring').hidden,'persistent job hides countdown');
+ notice.success(); await wait(100);
+ check(notice.ref('status').textContent==='Success','success state');
+ check(notice.ref('progress').ref('bar').getAttribute('aria-valuenow')==='100','completed progress');
+ const transient=service.realTimeMessage({caption:'Countdown',message:'Auto dismiss',duration:.15},'one');
+ check(service.realTimeMessage({caption:'Duplicate'},'one')===undefined,'duplicate suppression');
+ await wait(550);check(!transient.isConnected,'automatic dismissal');
+ const manual=service.realTimeMessage({caption:'Manual',manual:true});await wait(50);
+ manual.ref('close').querySelector('button').click();await wait(300);check(!manual.isConnected,'manual dismissal');
+ const bar=document.createElement('ui-progress');bar.setAttribute('value','25');bar.setAttribute('height','7');document.body.append(bar);await wait(50);
+ check(bar.ref('bar').getAttribute('aria-valuenow')==='25','standalone progress attributes');
+ check(getComputedStyle(bar.ref('bar')).height==='7px','loader height');
+ bar.setAttribute('indeterminate','');check(!bar.ref('bar').hasAttribute('aria-valuenow'),'indeterminate accessibility');bar.remove();
+ await wait(1400);check(!notice.isConnected,'success dismissal');
+ 
+ const list=document.createElement('ul'),count=document.createElement('span');document.body.append(list,count);
+ let rejected=true;const inbox=new Notifications({flasher:service.flasher,list,count,markRead:async()=>{if(rejected)throw Error('retry');}});
+ inbox.insert({id:'a',message:'<img src=x onerror=alert(1)>'});inbox.insert({id:'a',message:'Updated'});
+ check(list.children.length===1 && count.textContent==='1','list deduplication and unread count');
+ try {await inbox.markRead('a');} catch {}
+ check(list.children.length===1,'failed persistence retains item');rejected=false;await inbox.markRead('a');
+ check(list.children.length===0 && count.textContent==='0','mark read and unread count');
+ inbox.insert({id:'b',message:'Next'});await inbox.clearAll();check(list.children.length===0,'clear all');list.remove();count.remove();
+ const sheet=document.createElement('style');sheet.textContent='body {--color-surface: rgb(255,255,255);--color-text-primary:rgb(33,33,33)} body.dark {--color-surface:rgb(33,36,40);--color-text-primary:rgb(237,240,242)}';document.head.append(sheet);
+ const themed=service.notify({title:'Theme',duration:0});await wait(50);
+ check(getComputedStyle(themed.ref('wrapper')).backgroundColor==='rgb(255, 255, 255)','light palette');document.body.classList.add('dark');
+ check(getComputedStyle(themed.ref('wrapper')).backgroundColor==='rgb(33, 36, 40)' && getComputedStyle(themed.ref('wrapper')).color==='rgb(237, 240, 242)','live dark palette');
+ themed.remove();
+ await import('/vendor/keystone/admin/resources/js/admin/notifications.mjs');
+ app.notifications.updateJob('test',{title:'Job',status:'processing',progress:25});await wait(50);
+ const job=app.notifications.flasher.lastElementChild;
+ check(job.progress===.25 && job.duration===0,'existing job API');
+ app.notifications.updateJob('test',{title:'Job',status:'completed'});await wait(50);
+ check(app.notifications.flasher.lastElementChild===job && job.status==='success' && job.progress===1 && job.duration===5000,'job completion updates same card');job.remove();
+ check(errors.length===0,'no browser errors: '+errors.join(';'));
+ return assertions;
+})(); document.body.innerHTML='<pre id="result"></pre>';document.querySelector('#result').textContent=JSON.stringify(result); } catch(error) { document.body.innerHTML='<pre id="failure"></pre>';document.querySelector('#failure').textContent=error.stack; }</script></body></html>

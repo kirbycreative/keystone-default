@@ -12,6 +12,11 @@ if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php'))
 
 // Register the Composer autoloader...
 require __DIR__.'/../vendor/autoload.php';
+// Apache on Windows shares process environment variables across applications.
+// Keep each request's .env values in request-local storage.
+if (PHP_SAPI === 'apache2handler' && PHP_OS_FAMILY === 'Windows') {
+    \Illuminate\Support\Env::disablePutenv();
+}
 
 // Bootstrap Laravel and handle the request...
 /** @var Application $app */

@@ -38,8 +38,8 @@ class TopSitesSuggesterTest extends TestCase
         );
 
         $this->assertSame([
-            ['name' => 'Example Coffee', 'domain' => 'example.com', 'reason' => 'Clear product storytelling.'],
-            ['name' => 'Second Coffee', 'domain' => 'second.example', 'reason' => 'Strong local conversion path.'],
+            ['name' => 'Example Coffee', 'domain' => 'example.com', 'reason' => 'Clear product storytelling.', 'rankings' => []],
+            ['name' => 'Second Coffee', 'domain' => 'second.example', 'reason' => 'Strong local conversion path.', 'rankings' => []],
         ], $sites);
     }
 
@@ -65,5 +65,24 @@ class TopSitesSuggesterTest extends TestCase
             && $request->hasHeader('X-Keystone-Site-Url', 'https://northstar.example')
             && $request['business_category'] === 'Coffee'
         );
+    }
+
+    public function test_it_retries_and_removes_multiple_locations_of_the_same_company(): void
+    {
+        $api = Mockery::mock(KeystoneApiService::class);
+        $api->shouldReceive('runAiAction')->twice()->andReturn(
+            ['sites' => [
+                ['name' => 'Primrose School of South Tampa', 'domain' => 'primroseschools.com', 'reason' => 'First location.'],
+                ['name' => 'Primrose School of Tampa Palms', 'domain' => 'primrosetampapalms.com', 'reason' => 'Second location.'],
+            ]],
+            ['sites' => [
+                ['name' => 'KinderCare', 'domain' => 'kindercare.com', 'reason' => 'Different company.', 'rankings' => ['google' => 2]],
+            ]],
+        );
+
+        $sites = (new TopSitesSuggester($api))->suggest('Daycare', 'Tampa, FL', 'regional', 2);
+
+        $this->assertSame(['Primrose School of South Tampa', 'KinderCare'], array_column($sites, 'name'));
+        $this->assertSame(['google' => 2], $sites[1]['rankings']);
     }
 }

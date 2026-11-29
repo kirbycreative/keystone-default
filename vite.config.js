@@ -1,17 +1,21 @@
+import elements from "./vendor/keystone/admin/build/elements.mjs";
 import { defineConfig } from "vite";
-import laravel from "laravel-vite-plugin";
+import laravel, { refreshPaths } from "laravel-vite-plugin";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 
 function juiceStyleWatcher() {
     const watcherPath = path.resolve("vendor/keystone/admin/resources/js/juice/styles/watch/watch.js");
-    const viewsPath = path.resolve("resources/views");
-    const outputPath = path.resolve("resources/css/auto.compiled.css");
+    const viewPaths = [
+        path.resolve("resources/views"),
+        path.resolve("vendor/keystone/admin/resources/views")
+    ];
+    const outputPath = path.resolve("resources/css/system/auto.compiled.css");
 
     return {
         name: "juice-style-watcher",
         buildStart() {
-            const result = spawnSync(process.execPath, [watcherPath, viewsPath, outputPath, "--once"], {
+            const result = spawnSync(process.execPath, [watcherPath, ...viewPaths, outputPath, "--once"], {
                 stdio: "inherit"
             });
 
@@ -20,7 +24,7 @@ function juiceStyleWatcher() {
             }
         },
         configureServer(server) {
-            const watcher = spawn(process.execPath, [watcherPath, viewsPath, outputPath], {
+            const watcher = spawn(process.execPath, [watcherPath, ...viewPaths, outputPath], {
                 stdio: "inherit"
             });
 
@@ -41,21 +45,28 @@ export default defineConfig({
         preserveSymlinks: true
     },
     plugins: [
+        elements(),
         juiceStyleWatcher(),
         laravel({
             input: [
-                "resources/css/style-guide-variables.css",
-                "resources/css/auto.compiled.css",
+                "resources/css/elements.compiled.css",
+                "resources/css/system/style-guide-variables.css",
+                "vendor/keystone/admin/resources/css/system/style-guide-variables.css",
+                "resources/css/system/auto.compiled.css",
                 "resources/scss/sections.scss",
                 "vendor/keystone/admin/resources/scss/site/base.scss",
+                "vendor/keystone/admin/resources/scss/elements/horizontal-cards.css",
                 "vendor/keystone/admin/resources/scss/admin/keystone.scss",
+                "vendor/keystone/admin/resources/fonts/proxima-nova/fonts.css",
+                "vendor/keystone/admin/resources/js/admin/keystone-admin.js",
                 "resources/js/app.js",
-                "resources/images/logo/logo-long-2-lt.png"
             ],
-            refresh: true
+            refresh: [...refreshPaths, "vendor/keystone/admin/resources/views/**"]
         })
     ],
     server: {
+        port: 5174,
+        strictPort: true,
         watch: {
             ignored: ["**/storage/framework/views/**"]
         }

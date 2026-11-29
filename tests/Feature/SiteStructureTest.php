@@ -55,6 +55,7 @@ class SiteStructureTest extends TestCase
             ->put(route('keystone.admin.site-structure.page'), [
                 'checksum' => $checksum,
                 'page_id' => 'page_home',
+                'slug' => 'home',
                 'title' => 'Welcome',
                 'path' => '/',
                 'template' => 'default',
@@ -92,6 +93,8 @@ class SiteStructureTest extends TestCase
 
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://kirbycreative.co/api/site-schema/commands'
             && $request['command'] === 'page.upsert'
+            && data_get($request->data(), 'payload.page.slug') === 'home'
+            && data_get($request->data(), 'payload.page.id') === 'page_home'
             && data_get($request->data(), 'payload.page.title') === 'Welcome');
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://kirbycreative.co/api/site-schema/commands'
             && $request['command'] === 'section.upsert'
@@ -128,6 +131,31 @@ class SiteStructureTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_machine_name_routes_and_validation(): void
+    {
+        $this->configureApi();
+        $checksum = str_repeat('a', 64);
+        Http::fake(['*/site-schema/draft' => Http::response($this->draft($checksum))]);
+        $editor = User::factory()->create(['onboarded' => true, 'role' => User::ROLE_EDITOR]);
+        $this->actingAs($editor)->get('/admin/site-structure/page/home')
+            ->assertOk()->assertSee('name="slug"', false);
+        $this->get('/admin/site-structure/page/missing')->assertNotFound();
+        $this->get('/admin/site-structure/page/Invalid')->assertNotFound();
+
+        foreach (['About Us', 'about2', 'about_us', '-about', 'about--us', 'home'] as $name) {
+            $this->put(route('keystone.admin.site-structure.page'), [
+                'checksum' => $checksum,
+                'slug' => $name,
+                'title' => 'About',
+                'path' => '/about',
+                'template' => 'default',
+                'status' => 'enabled',
+                'order' => 1,
+            ])->assertSessionHasErrors('slug');
+        }
+        Http::assertNotSent(fn (ClientRequest $request) => str_ends_with($request->url(), '/commands'));
+    }
+
     private function configureApi(): void
     {
         config([
@@ -145,7 +173,7 @@ class SiteStructureTest extends TestCase
                 'pages' => [[
                     'id' => 'page_home',
                     'parent_id' => null,
-                    'slug' => '',
+                    'slug' => 'home',
                     'path' => '/',
                     'title' => 'Home',
                     'navigation_label' => 'Home',

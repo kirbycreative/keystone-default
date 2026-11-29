@@ -1,1 +1,1 @@
-@include('partials.stripe-products')
+@include('keystone::sections.product-list')

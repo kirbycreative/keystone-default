@@ -3,19 +3,14 @@
 <x-layouts.kc-default title="Login">
     <div class="account-login-page">
         <section class="account-login-card">
+            <x-keystone::brand-logo class="account-login-logo" />
             <p class="eyebrow">Keystone account</p>
             <h1>Sign in.</h1>
 
             <form class="lead-form admin-login-form" method="POST" action="{{ route('login.store') }}">
                 @csrf
 
-                @if (session('status'))
-                    <div class="form-success">{{ session('status') }}</div>
-                @endif
-
-                @if ($errors->any())
-                    <div class="form-error-box">{{ $errors->first() }}</div>
-                @endif
+                <x-keystone::flash />
 
                 <input-text name="email" type="email" label="Email" value="{{ old('email') }}" autocomplete="email" validation="required|email" autofocus></input-text>
                 <input-text name="password" type="password" label="Password" autocomplete="current-password" required></input-text>

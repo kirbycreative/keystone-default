@@ -16,6 +16,7 @@
         "vite": "^7.0.7"
     },
     "dependencies": {
+        "pusher-js": "^8.6.0",
         "qrcode": "^1.5.4"
     }
 }

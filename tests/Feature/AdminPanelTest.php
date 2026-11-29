@@ -20,6 +20,7 @@ class AdminPanelTest extends TestCase
 
     public function test_guest_lands_on_login_before_admin_panel(): void
     {
+        User::factory()->create(['role' => User::ROLE_OWNER]);
         $this->fakePublishedSite();
         $this->get('/')->assertOk()->assertViewIs('site.page');
         $this->get(route('keystone.admin.dashboard'))->assertRedirect(route('login'));
@@ -56,7 +57,32 @@ class AdminPanelTest extends TestCase
 
         $response->assertOk();
         $this->assertStringContainsString('/build/assets/keystone-', $response->getContent());
+        $response->assertSee('keystone-brand-logo', false);
         $response->assertSee('Content Library')->assertSee('Site Editor');
+
+    }
+
+    public function test_admin_pages_share_the_onboarding_sidebar_shell(): void
+    {
+        $this->withoutVite();
+        $this->actingAs(User::factory()->create())->withSession(['mfa_passed' => true]);
+
+        foreach (['keystone.admin.dashboard', 'admin.templates.index'] as $route) {
+            $this->get(route($route))->assertOk()
+                ->assertSee('class="sidebar-page', false)
+                ->assertSee('data-admin-sidebar-toggle', false)
+                ->assertSee('class="sidebar-main"', false)
+                ->assertSee('aria-label="Administration"', false)
+                ->assertSee('Site Editor')
+                ->assertDontSee('data-onboarding-progress', false);
+        }
+
+        $this->actingAs(User::factory()->create(['onboarded' => false]))
+            ->get(route('keystone.admin.onboarding.show'))->assertOk()
+            ->assertSee('class="sidebar-main"', false)
+            ->assertSee('aria-label="Onboarding Steps"', false)
+            ->assertSee('data-onboarding-progress', false)
+            ->assertDontSee('Site Editor');
     }
 
     public function test_mfa_setup_always_loads_the_admin_stylesheet(): void
@@ -70,6 +96,7 @@ class AdminPanelTest extends TestCase
 
         $response->assertOk();
         $this->assertStringContainsString('/build/assets/keystone-', $response->getContent());
+        $response->assertSee('keystone-brand-logo', false);
     }
 
     public function test_user_must_verify_mfa_after_logging_in(): void
@@ -105,7 +132,7 @@ class AdminPanelTest extends TestCase
             ->assertOk()
             ->assertSee('Set up multi-factor authentication')
             ->assertSee('data-mfa-qr', false)
-            ->assertSee('<two-factor-input', false);
+            ->assertSee('<input-code name="code" length="6" characters="numeric" format="digits"', false);
 
         $user->refresh();
         $code = app(Totp::class)->code($user->mfa_secret);
@@ -116,6 +143,26 @@ class AdminPanelTest extends TestCase
         $this->assertNotNull($user->fresh()->mfa_confirmed_at);
     }
 
+    public function test_admin_uses_keystone_styles_without_client_palette_overrides(): void
+    {
+        $vite = app(\Illuminate\Foundation\Vite::class);
+        $vite->useHotFile(storage_path('framework/testing/no-vite-server'));
+        $styles = app(\Keystone\Admin\Services\SiteStyleGuide::class);
+        $variables = $styles->defaults();
+        $variables['root']['colors']['--color-primary'] = '#123456';
+        $styles->save($variables);
+        $response = $this->actingAs(User::factory()->create(['onboarded' => false]))
+            ->get(route('keystone.admin.onboarding.show'))
+            ->assertOk()
+            ->assertSee($vite->asset('vendor/keystone/admin/resources/css/system/style-guide-variables.css'), false)
+            ->assertDontSee($vite->asset('resources/css/system/style-guide-variables.css'), false)
+            ->assertDontSee('data-site-style-guide', false)
+            ->assertSee('fonts.googleapis.com', false);
+        $this->assertSame(5, substr_count($response->getContent(), 'data-indicator="'));
+        $this->assertStringContainsString('</form>', $response->getContent());
+        $this->assertSame('#123456', $styles->effective()['root']['colors']['--color-primary']);
+    }
+
     public function test_header_hides_admin_navigation_until_onboarding_is_complete(): void
     {
         $user = User::factory()->create(['onboarded' => false]);
@@ -123,13 +170,269 @@ class AdminPanelTest extends TestCase
         $this->actingAs($user)
             ->get(route('keystone.admin.onboarding.show'))
             ->assertOk()
-            ->assertSee('href="'.route('keystone.admin.onboarding.show').'" class="logo"', false)
+            ->assertSee('class="admin-brand"', false)
+            ->assertSee($user->name)
+            ->assertSee('data-indicator="5"', false)
+            ->assertDontSee('Username')
             ->assertDontSee('>Dashboard<', false)
             ->assertDontSee('>Content<', false)
             ->assertDontSee('>Review<', false)
             ->assertDontSee('>Page Suggestions<', false)
             ->assertDontSee('>Templates<', false)
             ->assertSee('Log out');
+    }
+
+    public function test_the_real_site_url_skips_dns_onboarding_without_a_lookup(): void
+    {
+        config(['app.url' => 'http://client.kirbycreative.local']);
+        $user = User::factory()->create(['onboarded' => false]);
+        $user->onboardingState()->update([
+            'step' => Onboarding::STEP_DNS,
+            'current_section' => Onboarding::STEP_DNS,
+            'dns_verified' => false,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('keystone.admin.onboarding.show'))
+            ->assertOk();
+
+        $this->assertDatabaseHas('onboardings', [
+            'user_id' => $user->id,
+            'step' => Onboarding::STEP_BRAND,
+            'current_section' => Onboarding::STEP_BRAND,
+            'dns_verified' => true,
+        ]);
+        $response
+            ->assertSee('class="panel panel--lg step hidden" data-step="1"', false)
+            ->assertSee('class="panel panel--lg step" data-step="2"', false);
+    }
+
+    public function test_a_temporary_url_keeps_dns_onboarding_active(): void
+    {
+        config(['app.url' => 'https://real-site.example']);
+        $user = User::factory()->create(['onboarded' => false]);
+        $user->onboardingState()->update([
+            'step' => Onboarding::STEP_DNS,
+            'current_section' => Onboarding::STEP_DNS,
+            'dns_verified' => false,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('keystone.admin.onboarding.show'))
+            ->assertOk()
+            ->assertSee('class="panel panel--lg step" data-step="1"', false);
+
+        $this->assertDatabaseHas('onboardings', [
+            'user_id' => $user->id,
+            'step' => Onboarding::STEP_DNS,
+            'current_section' => Onboarding::STEP_DNS,
+            'dns_verified' => false,
+        ]);
+    }
+
+    public function test_every_onboarding_step_after_the_first_has_a_non_submitting_back_button(): void
+    {
+        $response = $this->actingAs(User::factory()->create(['onboarded' => false]))
+            ->get(route('keystone.admin.onboarding.show'))
+            ->assertOk();
+
+        $this->assertSame(4, substr_count($response->getContent(), 'data-onboarding-back>Back</button>'));
+        $response
+            ->assertSee('type="button" class="btn btn--ghost', false)
+            ->assertSee("goToStep(Math.max(1, current - 1))", false);
+    }
+
+    public function test_inspiration_sites_use_juice_url_inputs(): void
+    {
+        Http::fake([
+            '*/onboarding/inspiration-previews/01JRESTORED/status' => Http::response([
+                'id' => '01JRESTORED',
+                'status' => 'completed',
+                'metadata' => [
+                    'title' => 'KinderCare',
+                    'description' => 'Early childhood education and care.',
+                ],
+                'screenshots' => [
+                    'desktop' => [
+                        'url' => 'https://signed.example/kindercare-desktop.png',
+                        'width' => 1440,
+                        'height' => 900,
+                    ],
+                ],
+            ]),
+        ]);
+        $user = User::factory()->create(['onboarded' => false]);
+        $user->onboardingState()->update([
+            'inspiration_domains' => ['example.com'],
+            'inspiration_previews' => ['https://example.com/' => '01JRESTORED'],
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('keystone.admin.onboarding.show'))
+            ->assertOk()
+            ->assertSee('<juice-forms id="inspiration-form"', false)
+            ->assertSee('data-inspection-id="01JRESTORED"', false)
+            ->assertSee('KinderCare')
+            ->assertSee('Early childhood education and care.')
+            ->assertSee('https://signed.example/kindercare-desktop.png', false);
+
+        $inspirationMarkup = strstr(
+            strstr($response->getContent(), '<juice-forms id="inspiration-form"'),
+            '<script>',
+            true,
+        );
+        $this->assertSame(1, substr_count(
+            $inspirationMarkup,
+            '<input-text type="url" name="inspiration_domains[]"',
+        ));
+        $this->assertStringContainsString('data-inspiration-description', $inspirationMarkup);
+        $this->assertStringContainsString('data-inspiration-previews', $inspirationMarkup);
+        $this->assertStringContainsString('<p class="inspiration-previews__label">Previews</p>', $inspirationMarkup);
+        $this->assertStringContainsString('renderInspirationDescription(entry, preview.metadata)', $response->getContent());
+        $this->assertStringContainsString("preview.status === 'completed' || hasScreenshots", $response->getContent());
+        $this->assertStringContainsString('function invalidateInspirationPreview(entry)', $response->getContent());
+        $this->assertStringContainsString("input?.addEventListener('input'", $response->getContent());
+        $this->assertStringContainsString('entry.dataset.inspectionId !== String(inspectionId)', $response->getContent());
+        $this->assertStringContainsString("setPreviewStatus(entry, 'Gathering screenshots', true, 0)", $response->getContent());
+        $this->assertStringContainsString("loader.className = 'inspiration-preview__loader'", $response->getContent());
+        $this->assertStringContainsString("preview.current_step || 'Gathering screenshots', true, preview.progress", $response->getContent());
+        $this->assertStringContainsString('function normalizeInspirationUrl(value)', $response->getContent());
+        $this->assertStringContainsString('statusFailures >= 3', $response->getContent());
+        $this->assertStringContainsString('function setInspirationUnavailable(entry)', $response->getContent());
+        $this->assertStringContainsString("if (preview.status === 'failed') {", $response->getContent());
+        $this->assertStringContainsString('setInspirationUnavailable(entry);', $response->getContent());
+        $this->assertStringContainsString('This site was unavailable and was removed from your list.', $response->getContent());
+        $this->assertStringContainsString("entry.classList.contains('is-unavailable')", $response->getContent());
+        $this->assertStringContainsString('const suggestedSitesPerPage = 5', $response->getContent());
+        $this->assertStringContainsString('data-suggested-sites-previous', $response->getContent());
+        $this->assertStringContainsString('data-suggested-sites-next', $response->getContent());
+        $this->assertStringContainsString('suggestedSiteRankingsMarkup(s.rankings)', $response->getContent());
+        $this->assertStringContainsString('data-domain="\' + domain + \'">Use</input-button>', $response->getContent());
+        $this->assertStringContainsString('target="_blank" rel="noopener noreferrer">View</a>', $response->getContent());
+        $this->assertStringContainsString('data-clear-inspiration>Clear</button>', $inspirationMarkup);
+        $this->assertStringContainsString('data-delete-inspiration>Delete</button>', $inspirationMarkup);
+        $this->assertStringContainsString('async function persistInspirationEntries()', $response->getContent());
+        $this->assertStringContainsString("--inspiration-preview-ratio", $response->getContent());
+        $this->assertStringContainsString("else if (normalizeInspirationUrl(input?.value))", $response->getContent());
+        $this->assertStringContainsString("startInspirationPreview(input).catch", $response->getContent());
+        $response->assertSee('Add another inspiration URL', false);
+    }
+
+    public function test_inspiration_url_starts_a_responsive_preview_capture(): void
+    {
+        config([
+            'app.url' => 'https://client.example',
+            'services.keystone.url' => 'https://kirbycreative.co/api',
+            'services.keystone.token' => 'site-token',
+        ]);
+        Http::fake([
+            'https://kirbycreative.co/api/onboarding/inspiration-previews' => Http::response([
+                'id' => '01JPREVIEW',
+                'status' => 'queued',
+            ], 202),
+            'https://kirbycreative.co/api/onboarding/inspiration-previews/01JPREVIEW/status' => Http::response([
+                'id' => '01JPREVIEW',
+                'status' => 'completed',
+                'metadata' => [
+                    'title' => 'Example Site',
+                    'description' => 'A description of the example site.',
+                ],
+                'screenshots' => [],
+            ]),
+        ]);
+        $user = User::factory()->create(['onboarded' => false]);
+
+        $this->actingAs($user)
+            ->postJson(route('keystone.admin.onboarding.inspiration-preview'), ['url' => 'https://example.com'])
+            ->assertStatus(202)
+            ->assertJsonPath('id', '01JPREVIEW');
+
+        $this->actingAs($user)
+            ->getJson(route('keystone.admin.onboarding.inspiration-preview.status', ['inspection' => '01JPREVIEW']))
+            ->assertOk()
+            ->assertJsonPath('metadata.title', 'Example Site')
+            ->assertJsonPath('metadata.description', 'A description of the example site.');
+
+        $this->assertSame(
+            ['https://example.com' => '01JPREVIEW'],
+            $user->onboardingState()->fresh()->inspiration_previews,
+        );
+        $this->assertSame(['https://example.com'], $user->onboardingState()->fresh()->inspiration_domains);
+    }
+
+    public function test_unranked_cached_site_suggestions_are_refreshed_once_with_source_rankings(): void
+    {
+        config([
+            'app.url' => 'https://client.example',
+            'services.keystone.url' => 'https://kirbycreative.co/api',
+            'services.keystone.token' => 'site-token',
+        ]);
+        Http::fake([
+            'https://kirbycreative.co/api/ai/top_sites' => Http::response([
+                'action' => 'top_sites',
+                'result' => ['sites' => collect(range(1, 15))->map(fn (int $rank): array => [
+                    'name' => 'Ranked Site '.$rank,
+                    'domain' => 'ranked'.$rank.'.example',
+                    'reason' => 'Verified search result.',
+                    'rankings' => ['google' => $rank, 'brave' => 16 - $rank],
+                ])->all()],
+            ]),
+        ]);
+        $user = User::factory()->create(['onboarded' => false]);
+        $user->onboardingState()->update([
+            'business_category' => 'Daycare',
+            'region' => 'Tampa, FL',
+            'region_scope' => Onboarding::SCOPE_REGIONAL,
+            'suggested_sites' => collect(range(1, 6))->map(fn (int $index): array => [
+                'name' => 'Old Site '.$index,
+                'domain' => 'old'.$index.'.example',
+                'reason' => 'Old unranked suggestion.',
+            ])->all(),
+        ]);
+
+        $this->actingAs($user)
+            ->getJson(route('keystone.admin.onboarding.suggest-sites'))
+            ->assertOk()
+            ->assertJsonPath('sites.0.rankings.google', 1)
+            ->assertJsonPath('sites.0.rankings.brave', 15);
+
+        $this->actingAs($user)
+            ->getJson(route('keystone.admin.onboarding.suggest-sites'))
+            ->assertOk()
+            ->assertJsonPath('sites.0.rankings.google', 1);
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_onboarding_restores_and_persists_the_exact_current_section(): void
+    {
+        $user = User::factory()->create(['onboarded' => false]);
+        $user->onboardingState()->update([
+            'step' => Onboarding::STEP_MATERIALS,
+            'current_section' => Onboarding::STEP_INSPIRATION,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('keystone.admin.onboarding.show'))
+            ->assertOk()
+            ->assertSee('"currentSection":3', false);
+
+        $this->actingAs($user)
+            ->putJson(route('keystone.admin.onboarding.current-section'), [
+                'current_section' => Onboarding::STEP_BRAND,
+            ])
+            ->assertOk()
+            ->assertExactJson(['ok' => true, 'currentSection' => Onboarding::STEP_BRAND]);
+
+        $this->assertSame(Onboarding::STEP_BRAND, $user->onboardingState()->fresh()->current_section);
+
+        $this->actingAs($user)
+            ->putJson(route('keystone.admin.onboarding.current-section'), [
+                'current_section' => Onboarding::STEP_LAUNCH,
+            ])
+            ->assertUnprocessable();
+
+        $this->assertSame(Onboarding::STEP_BRAND, $user->onboardingState()->fresh()->current_section);
     }
 
     public function test_onboarding_saves_the_complete_style_guide_brief(): void
@@ -139,6 +442,14 @@ class AdminPanelTest extends TestCase
         $this->actingAs($user)
             ->get(route('keystone.admin.onboarding.show'))
             ->assertOk()
+            ->assertSee('<juice-forms', false)
+            ->assertSee('id="brand-form"', false)
+            ->assertSee('<input-fieldset label="About the company"', false)
+            ->assertSee('description="Describe what you offer and why customers choose you."', false)
+            ->assertDontSee('form-fieldset', false)
+            ->assertDontSee('brand-form__', false)
+            ->assertDontSee('dynamic-form', false)
+            ->assertDontSee('class="field', false)
             ->assertSeeInOrder([
                 'About the company',
                 'name="company_name"',
@@ -189,6 +500,7 @@ class AdminPanelTest extends TestCase
         $this->assertSame('#123456', $onboarding->primary_color);
         $this->assertSame('#abcdef', $onboarding->secondary_color);
         $this->assertSame(['#123456', '#abcdef', '#f4e8d0'], $onboarding->primary_colors);
+        $this->assertSame(Onboarding::STEP_BRAND, $onboarding->current_section);
     }
 
     public function test_inspiration_only_saves_draft_progress_without_starting_generation(): void
@@ -196,6 +508,8 @@ class AdminPanelTest extends TestCase
         Http::fake();
         $user = User::factory()->create(['onboarded' => false]);
         $user->onboardingState()->update([
+            'generation_stage' => 'style_guide_approved',
+            'generation_remote_id' => '01BRANDGUIDE',
             'business_category' => 'Specialty coffee shop',
             'region' => 'Austin, TX',
         ]);
@@ -208,7 +522,9 @@ class AdminPanelTest extends TestCase
             ->assertExactJson(['ok' => true]);
 
         Http::assertNothingSent();
-        $this->assertSame(['example.com'], $user->onboardingState()->fresh()->inspiration_domains);
+        $onboarding = $user->onboardingState()->fresh();
+        $this->assertSame(['https://example.com/menu'], $onboarding->inspiration_domains);
+        $this->assertSame(Onboarding::STEP_MATERIALS, $onboarding->current_section);
     }
 
     public function test_final_onboarding_submission_uses_the_authenticated_api_without_sending_a_user_id(): void
@@ -230,6 +546,8 @@ class AdminPanelTest extends TestCase
 
         $user = User::factory()->create(['onboarded' => false]);
         $user->onboardingState()->update([
+            'generation_stage' => 'style_guide_approved',
+            'generation_remote_id' => '01BRANDGUIDE',
             'step' => Onboarding::STEP_LAUNCH,
             'company_name' => 'Northstar Coffee',
             'company_description' => 'Small-batch coffee with neighborhood hospitality.',
@@ -314,22 +632,14 @@ class AdminPanelTest extends TestCase
         $this->assertFalse($user->fresh()->onboarded);
     }
 
-    public function test_onboarding_page_refreshes_remote_asset_processing_status(): void
+    public function test_onboarding_page_does_not_wait_for_remote_asset_processing_status(): void
     {
         config([
             'app.url' => 'https://northstar.example',
             'services.keystone.url' => 'https://kirbycreative.co/api',
             'services.keystone.token' => 'site-token',
         ]);
-        Http::fake([
-            'https://kirbycreative.co/api/assets/asset-menu' => Http::response([
-                'asset' => [
-                    'id' => 'asset-menu',
-                    'status' => 'completed',
-                    'result' => ['text' => 'Menu content'],
-                ],
-            ]),
-        ]);
+        Http::preventStrayRequests();
         $user = User::factory()->create(['onboarded' => false]);
         $asset = ContentAsset::create([
             'user_id' => $user->id,
@@ -348,9 +658,9 @@ class AdminPanelTest extends TestCase
             ->assertOk();
 
         $asset->refresh();
-        $this->assertSame('completed', $asset->remote_status);
-        $this->assertSame(ContentAsset::STATUS_PROCESSED, $asset->ingestion_status);
-        $this->assertSame(['text' => 'Menu content'], $asset->ingestion_result);
+        Http::assertNothingSent();
+        $this->assertSame('queued', $asset->remote_status);
+        $this->assertSame(ContentAsset::STATUS_PENDING, $asset->ingestion_status);
     }
 
     public function test_content_stays_locked_until_the_page_tree_is_approved(): void

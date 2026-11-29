@@ -8,3 +8,7 @@ storage/logs/*
 storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
+
+composer.local.json
+composer.local.lock
+storage/app/keystone-backup-*/

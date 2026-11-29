@@ -1,6 +1,6 @@
+import "./elements.compiled.js";
 import "./bootstrap";
-import "../../vendor/keystone/admin/resources/js/admin/components/media-library-picker.js";
-import "../../vendor/keystone/admin/resources/js/admin/components/two-factor-input.mjs";
+import "../../vendor/keystone/admin/resources/js/admin/keystone-admin.js";
 
 import.meta.glob([
     "../images/**/*.{avif,gif,jpeg,jpg,png,svg,webp}",

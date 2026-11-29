@@ -7,6 +7,7 @@ if [ -z "${APP_KEY:-}" ]; then
 fi
 
 php artisan migrate --force
+php artisan keystone:sections:import --no-interaction
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache

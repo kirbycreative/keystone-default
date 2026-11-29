@@ -5,11 +5,32 @@ namespace Tests\Unit;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Keystone\Admin\Exceptions\KeystoneIntegrationException;
 use Keystone\Admin\Services\KeystoneApiService;
 use Tests\TestCase;
 
 class KeystoneApiServiceTest extends TestCase
 {
+    public function test_configuration_failures_use_the_integration_exception_contract(): void
+    {
+        $this->expectException(KeystoneIntegrationException::class);
+
+        (new KeystoneApiService('', '', 'https://client.example'))->siteSchemaDraft();
+    }
+
+    public function test_remote_failures_use_the_integration_exception_contract_without_exposing_the_response_body(): void
+    {
+        Http::fake(['*' => Http::response('sensitive upstream response', 500)]);
+
+        try {
+            (new KeystoneApiService('https://kirbycreative.co/api', 'secret', 'https://client.example'))
+                ->siteSchemaDraft();
+            $this->fail('Expected a Keystone integration exception.');
+        } catch (KeystoneIntegrationException $exception) {
+            $this->assertStringNotContainsString('sensitive upstream response', $exception->getMessage());
+        }
+    }
+
     public function test_every_json_endpoint_uses_token_site_header_and_stable_idempotency(): void
     {
         Http::fake(fn () => Http::response([

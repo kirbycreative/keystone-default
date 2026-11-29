@@ -19,6 +19,15 @@ class SiteController extends Controller
         CanonicalSiteRenderer $renderer,
         ?string $path = null,
     ): View|RedirectResponse {
+        if ($path !== null && preg_match('/\.(?:css|js|mjs|map|woff2?|ttf|eot|svg|png|jpe?g|gif|webp|ico)$/i', $path)) {
+            abort(404);
+        }
+
+        $user = $request->user();
+        if ($user instanceof \Keystone\Admin\Contracts\ManagesKeystoneSite && $user->canEditKeystoneSite()) {
+            return $this->view(data_get($api->siteSchemaDraft(), 'site_version', []), $renderer, true, '/'.ltrim($path ?? '', '/'));
+        }
+
         try {
             $version = $this->published($api);
         } catch (RuntimeException $exception) {

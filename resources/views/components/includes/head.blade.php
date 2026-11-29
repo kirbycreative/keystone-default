@@ -43,7 +43,7 @@ if (!isset($page)) {
     </script>
 
     <!-- Global JS/CSS -->
-    @vite(['resources/css/style-guide-variables.css', 'resources/css/auto.compiled.css', 'vendor/keystone/admin/resources/scss/site/base.scss', 'resources/js/app.js'])
+    @vite([$admin ? 'vendor/keystone/admin/resources/css/system/style-guide-variables.css' : 'resources/css/system/style-guide-variables.css', 'resources/css/system/auto.compiled.css', 'vendor/keystone/admin/resources/scss/site/base.scss', 'resources/js/app.js'])
     @if ($admin)
         @vite('vendor/keystone/admin/resources/scss/admin/keystone.scss')
     @endif
@@ -55,8 +55,18 @@ if (!isset($page)) {
     ?>
 
     <!-- Fonts -->
-    <link rel="stylesheet" type="text/css" href="/fonts/proxima-nova/fonts.min.css" />
+    @vite('vendor/keystone/admin/resources/fonts/proxima-nova/fonts.css')
 
     <!-- Extra slot for per-page head Additions -->
     {{ $slot }}
+    @if ($admin)
+        @php($adminStyles = app(\Keystone\Admin\Services\SiteStyleGuide::class))
+        @if ($fontUrl = $adminStyles->googleFontsStylesheetUrl($adminStyles->defaults()))
+            <link rel="stylesheet" href="{{ $fontUrl }}">
+        @endif
+    @else
+        @include('keystone::admin.partials.style-guide-head')
+    @endif
 </head>
+
+@vite("resources/css/elements.compiled.css")

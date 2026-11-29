@@ -25,15 +25,15 @@
         <div class="panel margin:top:1rem">
             <form method="GET" class="filters">
                 <div class="flex:grow">
-                    <label for="search" class="muted font-size:0rem.9rem">Search templates</label>
+                    <label for="search" class="muted font-size:0.9rem">Search templates</label>
                     <input type="text" id="search" name="search" value="{{ $search ?? '' }}"
                         placeholder="Search by name, path, or content..."
-                        class="admin-field margin:top:0rem.3rem">
+                        class="admin-field margin:top:0.3rem">
                 </div>
 
                 <div class="admin-select-wrap">
-                    <label for="category" class="muted font-size:0rem.9rem">Category</label>
-                    <select id="category" name="category" class="admin-field admin-select margin:top:0rem.3rem">
+                    <label for="category" class="muted font-size:0.9rem">Category</label>
+                    <select id="category" name="category" class="admin-field admin-select margin:top:0.3rem">
                         <option value="">All Categories</option>
                         @foreach ($categories as $cat)
                             <option value="{{ $cat }}" {{ $category === $cat ? 'selected' : '' }}>{{ $cat }}</option>
@@ -72,9 +72,9 @@
                     <article class="template-card">
                         <div class="template-card__body">
                             <span class="badge">{{ $template['category'] }}</span>
-                            <h3 class="title-strong margin:top:0rem.5rem" title="{{ $template['path'] }}">{{ $template['name'] }}</h3>
-                            <p class="muted font-size:0rem.8rem margin:0rem" title="{{ $template['path'] }}">{{ $template['path'] }}</p>
-                            <p class="template-card__preview margin:top:0rem.5rem">{{ $preview }}</p>
+                            <h3 class="title-strong margin:top:0.5rem" title="{{ $template['path'] }}">{{ $template['name'] }}</h3>
+                            <p class="muted font-size:0.8rem margin:0rem" title="{{ $template['path'] }}">{{ $template['path'] }}</p>
+                            <p class="template-card__preview margin:top:0.5rem">{{ $preview }}</p>
                             <div class="template-card__meta">
                                 <span>{{ $sizeKB }} KB</span>
                                 <span>{{ $modified }}</span>
